@@ -227,11 +227,20 @@ fun ContainerScope.checkbox(label: String, checked: BoolState): Component =
 fun ContainerScope.checkbox(label: String, checked: BoolState, onChange: () -> Unit): Component =
     nl.ncaj.ftxui.checkbox(label, checked, onChange).add()
 
+fun ContainerScope.checkbox(options: CheckboxOptions): Component =
+    nl.ncaj.ftxui.checkbox(options).add()
+
+fun ContainerScope.checkbox(label: String, checked: BoolState, options: CheckboxOptions): Component =
+    nl.ncaj.ftxui.checkbox(label, checked, options).add()
+
 fun ContainerScope.checkbox(label: String, checked: KMutableProperty0<Boolean>): Component =
     nl.ncaj.ftxui.checkbox(label, checked).add()
 
 fun ContainerScope.checkbox(label: String, checked: KMutableProperty0<Boolean>, onChange: () -> Unit): Component =
     nl.ncaj.ftxui.checkbox(label, checked, onChange).add()
+
+fun ContainerScope.checkbox(label: String, checked: KMutableProperty0<Boolean>, options: CheckboxOptions): Component =
+    nl.ncaj.ftxui.checkbox(label, checked, options).add()
 
 fun ContainerScope.toggle(entries: List<String>, selected: KMutableProperty0<Int>): Component =
     nl.ncaj.ftxui.toggle(entries, selected).add()
@@ -260,6 +269,9 @@ fun ContainerScope.slider(value: IntState, min: Int, max: Int, increment: Int = 
 fun ContainerScope.slider(value: FloatState, min: Float, max: Float, increment: Float = 1f, onChange: () -> Unit): Component =
     nl.ncaj.ftxui.slider(value, min, max, increment, onChange).add()
 
+fun ContainerScope.radiobox(entries: List<String>, selected: IntState): Component =
+    nl.ncaj.ftxui.radiobox(entries, selected).add()
+
 fun ContainerScope.radiobox(entries: List<String>, selected: KMutableProperty0<Int>): Component =
     nl.ncaj.ftxui.radiobox(entries, selected).add()
 
@@ -268,6 +280,15 @@ fun ContainerScope.radiobox(entries: List<String>, selected: KMutableProperty0<I
 
 fun ContainerScope.radiobox(entries: List<String>, selected: IntState, onChange: () -> Unit): Component =
     nl.ncaj.ftxui.radiobox(entries, selected, onChange).add()
+
+fun ContainerScope.radiobox(options: RadioboxOptions): Component =
+    nl.ncaj.ftxui.radiobox(options).add()
+
+fun ContainerScope.radiobox(entries: List<String>, selected: IntState, options: RadioboxOptions): Component =
+    nl.ncaj.ftxui.radiobox(entries, selected, options).add()
+
+fun ContainerScope.radiobox(entries: List<String>, selected: KMutableProperty0<Int>, options: RadioboxOptions): Component =
+    nl.ncaj.ftxui.radiobox(entries, selected, options).add()
 
 fun ContainerScope.menu(entries: List<String>, selected: IntState): Component =
     nl.ncaj.ftxui.menu(entries, selected).add()
@@ -280,6 +301,15 @@ fun ContainerScope.menu(entries: List<String>, selected: KMutableProperty0<Int>)
 
 fun ContainerScope.menu(entries: List<String>, selected: KMutableProperty0<Int>, onChange: (() -> Unit)? = null, onEnter: (() -> Unit)? = null): Component =
     nl.ncaj.ftxui.menu(entries, selected, onChange, onEnter).add()
+
+fun ContainerScope.menu(options: MenuOptions): Component =
+    nl.ncaj.ftxui.menu(options).add()
+
+fun ContainerScope.menu(entries: List<String>, selected: IntState, options: MenuOptions): Component =
+    nl.ncaj.ftxui.menu(entries, selected, options).add()
+
+fun ContainerScope.menu(entries: List<String>, selected: KMutableProperty0<Int>, options: MenuOptions): Component =
+    nl.ncaj.ftxui.menu(entries, selected, options).add()
 
 fun ContainerScope.menuHorizontal(entries: List<String>, selected: IntState): Component =
     nl.ncaj.ftxui.menuHorizontal(entries, selected).add()
@@ -305,17 +335,53 @@ fun ContainerScope.menuEntry(label: String): Component =
 fun ContainerScope.menuEntry(label: String, animatedColors: AnimatedMenuEntryColors): Component =
     nl.ncaj.ftxui.menuEntry(label, animatedColors).add()
 
+fun ContainerScope.menuEntry(options: MenuEntryOptions): Component =
+    nl.ncaj.ftxui.menuEntry(options).add()
+
+fun ContainerScope.menuEntry(label: String, options: MenuEntryOptions): Component =
+    nl.ncaj.ftxui.menuEntry(label, options).add()
+
 fun ContainerScope.input(content: StringState, placeholder: String = ""): Component =
     nl.ncaj.ftxui.input(content, placeholder).add()
+
+fun ContainerScope.input(options: InputOptions): Component =
+    nl.ncaj.ftxui.input(options).add()
+
+fun ContainerScope.input(content: StringState, options: InputOptions): Component =
+    nl.ncaj.ftxui.input(content, options).add()
+
+fun ContainerScope.input(content: StringState, placeholder: String, options: InputOptions): Component =
+    nl.ncaj.ftxui.input(content, placeholder, options).add()
 
 fun ContainerScope.input(content: KMutableProperty0<String>, placeholder: String = ""): Component =
     nl.ncaj.ftxui.input(content, placeholder).add()
 
+fun ContainerScope.input(content: KMutableProperty0<String>, options: InputOptions): Component =
+    nl.ncaj.ftxui.input(content, options).add()
+
+fun ContainerScope.input(content: KMutableProperty0<String>, placeholder: String, options: InputOptions): Component =
+    nl.ncaj.ftxui.input(content, placeholder, options).add()
+
+fun ContainerScope.inputPassword(content: StringState, placeholder: String = ""): Component =
+    nl.ncaj.ftxui.inputPassword(content, placeholder).add()
+
 fun ContainerScope.inputPassword(content: KMutableProperty0<String>, placeholder: String = ""): Component =
     nl.ncaj.ftxui.inputPassword(content, placeholder).add()
 
+fun ContainerScope.dropdown(entries: List<String>, selected: IntState): Component =
+    nl.ncaj.ftxui.dropdown(entries, selected).add()
+
 fun ContainerScope.dropdown(entries: List<String>, selected: KMutableProperty0<Int>): Component =
     nl.ncaj.ftxui.dropdown(entries, selected).add()
+
+fun ContainerScope.dropdown(options: DropdownOptions): Component =
+    nl.ncaj.ftxui.dropdown(options).add()
+
+fun ContainerScope.dropdown(entries: List<String>, selected: IntState, options: DropdownOptions): Component =
+    nl.ncaj.ftxui.dropdown(entries, selected, options).add()
+
+fun ContainerScope.dropdown(entries: List<String>, selected: KMutableProperty0<Int>, options: DropdownOptions): Component =
+    nl.ncaj.ftxui.dropdown(entries, selected, options).add()
 
 fun ContainerScope.collapsible(label: String, show: KMutableProperty0<Boolean>, child: () -> Component): Component =
     nl.ncaj.ftxui.collapsible(label, show, child).add()

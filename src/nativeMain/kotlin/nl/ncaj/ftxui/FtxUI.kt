@@ -96,6 +96,13 @@ data class EntryState(
     val index: Int
 )
 
+data class InputState(
+    val element: Element,
+    val hovered: Boolean,
+    val focused: Boolean,
+    val isPlaceholder: Boolean,
+)
+
 // Each Component owns its native wrapper handle and frees it when this Kotlin object is
 // garbage collected. The underlying ftxui component is a shared_ptr on the C++ side, so
 // freeing one wrapper merely drops a reference — components added to containers or wrapped
@@ -494,6 +501,36 @@ private val stableRefDestructor = staticCFunction<COpaquePointer?, Unit> { refPt
     refPtr?.asStableRef<Any>()?.dispose()
 }
 
+private val entryTransformBridge = staticCFunction<CValue<ftxui_entry_state_t>, COpaquePointer?, ftxui_element_handle_t?> { state, refPtr ->
+    state.useContents {
+        val block = refPtr!!.asStableRef<(EntryState) -> Element>().get()
+        block(EntryState(
+            label = this.label?.toKString() ?: "",
+            state = this.state,
+            active = this.active,
+            focused = this.focused,
+            index = this.index
+        )).handle
+    }
+}
+
+private val inputTransformBridge = staticCFunction<CValue<ftxui_input_state_t>, COpaquePointer?, ftxui_element_handle_t?> { state, refPtr ->
+    state.useContents {
+        val block = refPtr!!.asStableRef<(InputState) -> Element>().get()
+        block(InputState(
+            element = Element(this.element!!),
+            hovered = this.hovered,
+            focused = this.focused,
+            isPlaceholder = this.is_placeholder
+        )).handle
+    }
+}
+
+private val dropdownTransformBridge = staticCFunction<Boolean, ftxui_element_handle_t?, ftxui_element_handle_t?, COpaquePointer?, ftxui_element_handle_t?> { open, cbHandle, rbHandle, refPtr ->
+    val block = refPtr!!.asStableRef<(Boolean, Element, Element) -> Element>().get()
+    block(open, Element(cbHandle!!), Element(rbHandle!!)).handle
+}
+
 fun button(
     label: String,
     onClick: () -> Unit,
@@ -506,28 +543,21 @@ fun button(
     }
 
     val transform = options.transform
-    if (transform != null) {
+    val cOptions = if (transform != null) {
         val tsr = StableRef.create(transform)
-        options.handle.useContents {
-            this.transform = staticCFunction { state: CValue<ftxui_entry_state_t>, refPtr: COpaquePointer? ->
-                state.useContents {
-                    val block = refPtr!!.asStableRef<(EntryState) -> Element>().get()
-                    val entryState = EntryState(
-                        label = this.label?.toKString() ?: "",
-                        state = this.state,
-                        active = this.active,
-                        focused = this.focused,
-                        index = this.index
-                    )
-                    block(entryState).handle
-                }
-            }
-            this.transform_userdata = tsr.asCPointer()
-            this.transform_destructor = stableRefDestructor
+        memScoped {
+            val raw = alloc<ftxui_button_option_t>()
+            options.handle.place(raw.ptr)
+            raw.transform = entryTransformBridge
+            raw.transform_userdata = tsr.asCPointer()
+            raw.transform_destructor = stableRefDestructor
+            raw.readValue()
         }
+    } else {
+        options.handle
     }
 
-    val handle = ftxui_component_button_with_options(label, callback, clickStableRef.asCPointer(), stableRefDestructor, options.handle)
+    val handle = ftxui_component_button_with_options(label, callback, clickStableRef.asCPointer(), stableRefDestructor, cOptions)
     // The colors are freed via their Cleaners once `options` becomes unreachable.
     return Component(handle!!)
 }
@@ -1100,25 +1130,140 @@ class InputOptions(
     val cursorPosition: IntState? = null,
     val onChange: (() -> Unit)? = null,
     val onEnter: (() -> Unit)? = null,
-)
+    val password: BoolState? = null,
+    val transform: ((InputState) -> Element)? = null,
+) {
+    internal var baseOptions: CValue<ftxui_input_options_t>? = null
+
+    internal fun withOverrides(
+        content: StringState? = this.content,
+        placeholder: String? = this.placeholder,
+    ): InputOptions = InputOptions(
+        content = content,
+        placeholder = placeholder,
+        multiline = multiline,
+        insert = insert,
+        cursorPosition = cursorPosition,
+        onChange = onChange,
+        onEnter = onEnter,
+        password = password,
+        transform = transform,
+    ).also { it.baseOptions = baseOptions }
+
+    companion object {
+        fun default(
+            content: StringState? = null,
+            placeholder: String? = null,
+            multiline: BoolState? = null,
+            insert: BoolState? = null,
+            cursorPosition: IntState? = null,
+            onChange: (() -> Unit)? = null,
+            onEnter: (() -> Unit)? = null,
+            password: BoolState? = null,
+            transform: ((InputState) -> Element)? = null,
+        ): InputOptions = InputOptions(
+            content = content,
+            placeholder = placeholder,
+            multiline = multiline,
+            insert = insert,
+            cursorPosition = cursorPosition,
+            onChange = onChange,
+            onEnter = onEnter,
+            password = password,
+            transform = transform,
+        ).also { it.baseOptions = ftxui_input_options_default() }
+
+        fun spacious(
+            content: StringState? = null,
+            placeholder: String? = null,
+            multiline: BoolState? = null,
+            insert: BoolState? = null,
+            cursorPosition: IntState? = null,
+            onChange: (() -> Unit)? = null,
+            onEnter: (() -> Unit)? = null,
+            password: BoolState? = null,
+            transform: ((InputState) -> Element)? = null,
+        ): InputOptions = InputOptions(
+            content = content,
+            placeholder = placeholder,
+            multiline = multiline,
+            insert = insert,
+            cursorPosition = cursorPosition,
+            onChange = onChange,
+            onEnter = onEnter,
+            password = password,
+            transform = transform,
+        ).also { it.baseOptions = ftxui_input_options_spacious() }
+    }
+}
 
 fun input(options: InputOptions): Component = memScoped {
     val changeRef = options.onChange?.let { StableRef.create(it) }
     val enterRef = options.onEnter?.let { StableRef.create(it) }
-    val opts = cValue<ftxui_input_options_t> {
-        this.content = options.content?.ptr
-        this.placeholder = options.placeholder?.cstr?.getPointer(this@memScoped)
-        this.multiline = options.multiline?.ptr
-        this.insert = options.insert?.ptr
-        this.cursor_position = options.cursorPosition?.ptr
-        this.on_change = if (changeRef != null) callbackBridge else null
-        this.on_change_userdata = changeRef?.asCPointer()
-        this.on_change_destructor = if (changeRef != null) stableRefDestructor else null
-        this.on_enter = if (enterRef != null) callbackBridge else null
-        this.on_enter_userdata = enterRef?.asCPointer()
-        this.on_enter_destructor = if (enterRef != null) stableRefDestructor else null
+    val transformRef = options.transform?.let { StableRef.create(it) }
+    val raw = alloc<ftxui_input_options_t>()
+    options.baseOptions?.place(raw.ptr)
+    if (options.content != null) raw.content = options.content.ptr
+    if (options.placeholder != null) raw.placeholder = options.placeholder.cstr.getPointer(this@memScoped)
+    if (options.multiline != null) raw.multiline = options.multiline.ptr
+    if (options.insert != null) raw.insert = options.insert.ptr
+    if (options.cursorPosition != null) raw.cursor_position = options.cursorPosition.ptr
+    if (options.password != null) raw.password = options.password.ptr
+    if (transformRef != null) {
+        raw.transform = inputTransformBridge
+        raw.transform_userdata = transformRef.asCPointer()
+        raw.transform_destructor = stableRefDestructor
     }
-    Component(ftxui_component_input_with_options(opts)!!)
+    if (changeRef != null) {
+        raw.on_change = callbackBridge
+        raw.on_change_userdata = changeRef.asCPointer()
+        raw.on_change_destructor = stableRefDestructor
+    }
+    if (enterRef != null) {
+        raw.on_enter = callbackBridge
+        raw.on_enter_userdata = enterRef.asCPointer()
+        raw.on_enter_destructor = stableRefDestructor
+    }
+    Component(ftxui_component_input_with_options(raw.readValue())!!)
+}
+
+fun input(content: StringState, options: InputOptions): Component =
+    input(options.withOverrides(content = content))
+
+fun input(content: StringState, placeholder: String, options: InputOptions): Component =
+    input(options.withOverrides(content = content, placeholder = placeholder))
+
+class CheckboxOptions(
+    val label: String? = null,
+    val checked: BoolState? = null,
+    val transform: ((EntryState) -> Element)? = null,
+    val onChange: (() -> Unit)? = null,
+) {
+    internal var baseOptions: CValue<ftxui_checkbox_options_t>? = null
+
+    internal fun withOverrides(
+        label: String? = this.label,
+        checked: BoolState? = this.checked,
+    ): CheckboxOptions = CheckboxOptions(
+        label = label,
+        checked = checked,
+        transform = transform,
+        onChange = onChange,
+    ).also { it.baseOptions = baseOptions }
+
+    companion object {
+        fun simple(
+            label: String? = null,
+            checked: BoolState? = null,
+            transform: ((EntryState) -> Element)? = null,
+            onChange: (() -> Unit)? = null,
+        ): CheckboxOptions = CheckboxOptions(
+            label = label,
+            checked = checked,
+            transform = transform,
+            onChange = onChange,
+        ).also { it.baseOptions = ftxui_checkbox_options_simple() }
+    }
 }
 
 fun checkbox(label: String, checked: BoolState): Component =
@@ -1128,6 +1273,29 @@ fun checkbox(label: String, checked: BoolState, onChange: () -> Unit): Component
     val ref = StableRef.create(onChange)
     return Component(ftxui_component_checkbox_with_change(label, checked.ptr, callbackBridge, ref.asCPointer(), stableRefDestructor)!!)
 }
+
+fun checkbox(options: CheckboxOptions): Component = memScoped {
+    val transformRef = options.transform?.let { StableRef.create(it) }
+    val changeRef = options.onChange?.let { StableRef.create(it) }
+    val raw = alloc<ftxui_checkbox_options_t>()
+    options.baseOptions?.place(raw.ptr)
+    if (options.label != null) raw.label = options.label.cstr.getPointer(this@memScoped)
+    if (options.checked != null) raw.checked = options.checked.ptr
+    if (transformRef != null) {
+        raw.transform = entryTransformBridge
+        raw.transform_userdata = transformRef.asCPointer()
+        raw.transform_destructor = stableRefDestructor
+    }
+    if (changeRef != null) {
+        raw.on_change = callbackBridge
+        raw.on_change_userdata = changeRef.asCPointer()
+        raw.on_change_destructor = stableRefDestructor
+    }
+    Component(ftxui_component_checkbox_with_options(raw.readValue())!!)
+}
+
+fun checkbox(label: String, checked: BoolState, options: CheckboxOptions): Component =
+    checkbox(options.withOverrides(label = label, checked = checked))
 
 fun toggle(entries: List<String>, selected: IntState): Component = memScoped {
     val ptrs = allocArray<CPointerVar<ByteVar>>(entries.size)
@@ -1158,6 +1326,43 @@ fun slider(value: FloatState, min: Float, max: Float, increment: Float = 1f, dir
            colorActive: Color? = null, colorInactive: Color? = null): Component =
     Component(ftxui_component_slider_float_direction(value.ptr, min, max, increment, direction.value, colorActive?.handle, colorInactive?.handle)!!)
 
+class RadioboxOptions(
+    val entries: List<String> = emptyList(),
+    val selected: IntState? = null,
+    val focusedEntry: IntState? = null,
+    val transform: ((EntryState) -> Element)? = null,
+    val onChange: (() -> Unit)? = null,
+) {
+    internal var baseOptions: CValue<ftxui_radiobox_options_t>? = null
+
+    internal fun withOverrides(
+        entries: List<String> = this.entries,
+        selected: IntState? = this.selected,
+    ): RadioboxOptions = RadioboxOptions(
+        entries = entries,
+        selected = selected,
+        focusedEntry = focusedEntry,
+        transform = transform,
+        onChange = onChange,
+    ).also { it.baseOptions = baseOptions }
+
+    companion object {
+        fun simple(
+            entries: List<String> = emptyList(),
+            selected: IntState? = null,
+            focusedEntry: IntState? = null,
+            transform: ((EntryState) -> Element)? = null,
+            onChange: (() -> Unit)? = null,
+        ): RadioboxOptions = RadioboxOptions(
+            entries = entries,
+            selected = selected,
+            focusedEntry = focusedEntry,
+            transform = transform,
+            onChange = onChange,
+        ).also { it.baseOptions = ftxui_radiobox_options_simple() }
+    }
+}
+
 fun radiobox(entries: List<String>, selected: IntState): Component = memScoped {
     val ptrs = allocArray<CPointerVar<ByteVar>>(entries.size)
     entries.forEachIndexed { i, s -> ptrs[i] = s.cstr.getPointer(this) }
@@ -1172,6 +1377,35 @@ fun radiobox(entries: List<String>, selected: IntState, onChange: () -> Unit): C
         Component(ftxui_component_radiobox_with_change(ptrs, entries.size, selected.ptr, callbackBridge, ref.asCPointer(), stableRefDestructor)!!)
     }
 }
+
+fun radiobox(options: RadioboxOptions): Component = memScoped {
+    val transformRef = options.transform?.let { StableRef.create(it) }
+    val changeRef = options.onChange?.let { StableRef.create(it) }
+    val raw = alloc<ftxui_radiobox_options_t>()
+    options.baseOptions?.place(raw.ptr)
+    if (options.entries.isNotEmpty()) {
+        val ptrs = allocArray<CPointerVar<ByteVar>>(options.entries.size)
+        options.entries.forEachIndexed { i, s -> ptrs[i] = s.cstr.getPointer(this@memScoped) }
+        raw.entries = ptrs
+        raw.count = options.entries.size
+    }
+    if (options.selected != null) raw.selected = options.selected.ptr
+    if (options.focusedEntry != null) raw.focused_entry = options.focusedEntry.ptr
+    if (transformRef != null) {
+        raw.transform = entryTransformBridge
+        raw.transform_userdata = transformRef.asCPointer()
+        raw.transform_destructor = stableRefDestructor
+    }
+    if (changeRef != null) {
+        raw.on_change = callbackBridge
+        raw.on_change_userdata = changeRef.asCPointer()
+        raw.on_change_destructor = stableRefDestructor
+    }
+    Component(ftxui_component_radiobox_with_options(raw.readValue())!!)
+}
+
+fun radiobox(entries: List<String>, selected: IntState, options: RadioboxOptions): Component =
+    radiobox(options.withOverrides(entries = entries, selected = selected))
 
 fun menu(entries: List<String>, selected: IntState): Component = memScoped {
     val ptrs = allocArray<CPointerVar<ByteVar>>(entries.size)
@@ -1202,27 +1436,275 @@ fun menuEntry(label: String): Component =
     Component(ftxui_component_menu_entry(label)!!)
 
 class AnimatedMenuEntryColors internal constructor(
-    internal val value: CValue<ftxui_animated_colors_option_t>
+    internal val value: CValue<ftxui_animated_colors_option_t>,
+    @Suppress("unused") internal val ownedColors: List<Color> = emptyList(),
 )
 
 fun menuEntry(label: String, animatedColors: AnimatedMenuEntryColors): Component =
     Component(ftxui_component_menu_entry_animated(label, animatedColors.value)!!)
 
+class MenuEntryOptions(
+    val label: String? = null,
+    val animatedColors: AnimatedMenuEntryColors? = null,
+    val transform: ((EntryState) -> Element)? = null,
+) {
+    internal fun withOverrides(label: String? = this.label): MenuEntryOptions = MenuEntryOptions(
+        label = label,
+        animatedColors = animatedColors,
+        transform = transform,
+    )
+}
+
+fun menuEntry(options: MenuEntryOptions): Component = memScoped {
+    val transformRef = options.transform?.let { StableRef.create(it) }
+    val raw = alloc<ftxui_menu_entry_options_t>()
+    if (options.label != null) raw.label = options.label.cstr.getPointer(this@memScoped)
+    if (options.animatedColors != null) options.animatedColors.value.place(raw.animated_colors.ptr)
+    if (transformRef != null) {
+        raw.transform = entryTransformBridge
+        raw.transform_userdata = transformRef.asCPointer()
+        raw.transform_destructor = stableRefDestructor
+    }
+    Component(ftxui_component_menu_entry_with_options(raw.readValue())!!)
+}
+
+fun menuEntry(label: String, options: MenuEntryOptions): Component =
+    menuEntry(options.withOverrides(label = label))
+
 fun animatedMenuEntryColors(
     bgActive: Color, bgInactive: Color = Color.Black,
     fgActive: Color = Color.White, fgInactive: Color = bgActive
-): AnimatedMenuEntryColors = AnimatedMenuEntryColors(cValue<ftxui_animated_colors_option_t> {
-    background.enabled = true
-    background.active = bgActive.handle
-    background.inactive = bgInactive.handle
-    background.duration_ms = 250
-    background.easing_function_type = ftxui_easing_function_type_t.FTXUI_EASING_QUINTIC_IN_OUT
-    foreground.enabled = true
-    foreground.active = fgActive.handle
-    foreground.inactive = fgInactive.handle
-    foreground.duration_ms = 250
-    foreground.easing_function_type = ftxui_easing_function_type_t.FTXUI_EASING_QUINTIC_IN_OUT
-})
+): AnimatedMenuEntryColors = AnimatedMenuEntryColors(
+    value = cValue<ftxui_animated_colors_option_t> {
+        background.enabled = true
+        background.active = bgActive.handle
+        background.inactive = bgInactive.handle
+        background.duration_ms = 250
+        background.easing_function_type = ftxui_easing_function_type_t.FTXUI_EASING_QUINTIC_IN_OUT
+        foreground.enabled = true
+        foreground.active = fgActive.handle
+        foreground.inactive = fgInactive.handle
+        foreground.duration_ms = 250
+        foreground.easing_function_type = ftxui_easing_function_type_t.FTXUI_EASING_QUINTIC_IN_OUT
+    },
+    ownedColors = listOf(bgActive, bgInactive, fgActive, fgInactive),
+)
+
+class MenuOptions(
+    val entries: List<String> = emptyList(),
+    val selected: IntState? = null,
+    val focusedEntry: IntState? = null,
+    val direction: Direction? = null,
+    val underlineEnabled: Boolean? = null,
+    val animatedColors: AnimatedMenuEntryColors? = null,
+    val entriesTransform: ((EntryState) -> Element)? = null,
+    val elementsPrefix: (() -> Element)? = null,
+    val elementsInfix: (() -> Element)? = null,
+    val elementsPostfix: (() -> Element)? = null,
+    val onChange: (() -> Unit)? = null,
+    val onEnter: (() -> Unit)? = null,
+) {
+    internal var baseOptions: CValue<ftxui_menu_options_t>? = null
+
+    internal fun withOverrides(
+        entries: List<String> = this.entries,
+        selected: IntState? = this.selected,
+    ): MenuOptions = MenuOptions(
+        entries = entries,
+        selected = selected,
+        focusedEntry = focusedEntry,
+        direction = direction,
+        underlineEnabled = underlineEnabled,
+        animatedColors = animatedColors,
+        entriesTransform = entriesTransform,
+        elementsPrefix = elementsPrefix,
+        elementsInfix = elementsInfix,
+        elementsPostfix = elementsPostfix,
+        onChange = onChange,
+        onEnter = onEnter,
+    ).also { it.baseOptions = baseOptions }
+
+    companion object {
+        fun vertical(
+            entries: List<String> = emptyList(),
+            selected: IntState? = null,
+            focusedEntry: IntState? = null,
+            animatedColors: AnimatedMenuEntryColors? = null,
+            entriesTransform: ((EntryState) -> Element)? = null,
+            elementsPrefix: (() -> Element)? = null,
+            elementsInfix: (() -> Element)? = null,
+            elementsPostfix: (() -> Element)? = null,
+            onChange: (() -> Unit)? = null,
+            onEnter: (() -> Unit)? = null,
+        ): MenuOptions = MenuOptions(
+            entries = entries,
+            selected = selected,
+            focusedEntry = focusedEntry,
+            animatedColors = animatedColors,
+            entriesTransform = entriesTransform,
+            elementsPrefix = elementsPrefix,
+            elementsInfix = elementsInfix,
+            elementsPostfix = elementsPostfix,
+            onChange = onChange,
+            onEnter = onEnter,
+        ).also { it.baseOptions = ftxui_menu_options_vertical() }
+
+        fun verticalAnimated(
+            entries: List<String> = emptyList(),
+            selected: IntState? = null,
+            focusedEntry: IntState? = null,
+            animatedColors: AnimatedMenuEntryColors? = null,
+            entriesTransform: ((EntryState) -> Element)? = null,
+            elementsPrefix: (() -> Element)? = null,
+            elementsInfix: (() -> Element)? = null,
+            elementsPostfix: (() -> Element)? = null,
+            onChange: (() -> Unit)? = null,
+            onEnter: (() -> Unit)? = null,
+        ): MenuOptions = MenuOptions(
+            entries = entries,
+            selected = selected,
+            focusedEntry = focusedEntry,
+            animatedColors = animatedColors,
+            entriesTransform = entriesTransform,
+            elementsPrefix = elementsPrefix,
+            elementsInfix = elementsInfix,
+            elementsPostfix = elementsPostfix,
+            onChange = onChange,
+            onEnter = onEnter,
+        ).also { it.baseOptions = ftxui_menu_options_vertical_animated() }
+
+        fun horizontal(
+            entries: List<String> = emptyList(),
+            selected: IntState? = null,
+            focusedEntry: IntState? = null,
+            animatedColors: AnimatedMenuEntryColors? = null,
+            entriesTransform: ((EntryState) -> Element)? = null,
+            elementsPrefix: (() -> Element)? = null,
+            elementsInfix: (() -> Element)? = null,
+            elementsPostfix: (() -> Element)? = null,
+            onChange: (() -> Unit)? = null,
+            onEnter: (() -> Unit)? = null,
+        ): MenuOptions = MenuOptions(
+            entries = entries,
+            selected = selected,
+            focusedEntry = focusedEntry,
+            animatedColors = animatedColors,
+            entriesTransform = entriesTransform,
+            elementsPrefix = elementsPrefix,
+            elementsInfix = elementsInfix,
+            elementsPostfix = elementsPostfix,
+            onChange = onChange,
+            onEnter = onEnter,
+        ).also { it.baseOptions = ftxui_menu_options_horizontal() }
+
+        fun horizontalAnimated(
+            entries: List<String> = emptyList(),
+            selected: IntState? = null,
+            focusedEntry: IntState? = null,
+            animatedColors: AnimatedMenuEntryColors? = null,
+            entriesTransform: ((EntryState) -> Element)? = null,
+            elementsPrefix: (() -> Element)? = null,
+            elementsInfix: (() -> Element)? = null,
+            elementsPostfix: (() -> Element)? = null,
+            onChange: (() -> Unit)? = null,
+            onEnter: (() -> Unit)? = null,
+        ): MenuOptions = MenuOptions(
+            entries = entries,
+            selected = selected,
+            focusedEntry = focusedEntry,
+            animatedColors = animatedColors,
+            entriesTransform = entriesTransform,
+            elementsPrefix = elementsPrefix,
+            elementsInfix = elementsInfix,
+            elementsPostfix = elementsPostfix,
+            onChange = onChange,
+            onEnter = onEnter,
+        ).also { it.baseOptions = ftxui_menu_options_horizontal_animated() }
+
+        fun toggle(
+            entries: List<String> = emptyList(),
+            selected: IntState? = null,
+            focusedEntry: IntState? = null,
+            animatedColors: AnimatedMenuEntryColors? = null,
+            entriesTransform: ((EntryState) -> Element)? = null,
+            elementsPrefix: (() -> Element)? = null,
+            elementsInfix: (() -> Element)? = null,
+            elementsPostfix: (() -> Element)? = null,
+            onChange: (() -> Unit)? = null,
+            onEnter: (() -> Unit)? = null,
+        ): MenuOptions = MenuOptions(
+            entries = entries,
+            selected = selected,
+            focusedEntry = focusedEntry,
+            animatedColors = animatedColors,
+            entriesTransform = entriesTransform,
+            elementsPrefix = elementsPrefix,
+            elementsInfix = elementsInfix,
+            elementsPostfix = elementsPostfix,
+            onChange = onChange,
+            onEnter = onEnter,
+        ).also { it.baseOptions = ftxui_menu_options_toggle() }
+    }
+}
+
+fun menu(options: MenuOptions): Component = memScoped {
+    val transformRef = options.entriesTransform?.let { StableRef.create(it) }
+    val prefixRef = options.elementsPrefix?.let { StableRef.create(it) }
+    val infixRef = options.elementsInfix?.let { StableRef.create(it) }
+    val postfixRef = options.elementsPostfix?.let { StableRef.create(it) }
+    val changeRef = options.onChange?.let { StableRef.create(it) }
+    val enterRef = options.onEnter?.let { StableRef.create(it) }
+    val raw = alloc<ftxui_menu_options_t>()
+    options.baseOptions?.place(raw.ptr)
+    if (options.entries.isNotEmpty()) {
+        val ptrs = allocArray<CPointerVar<ByteVar>>(options.entries.size)
+        options.entries.forEachIndexed { i, s -> ptrs[i] = s.cstr.getPointer(this@memScoped) }
+        raw.entries = ptrs
+        raw.count = options.entries.size
+    }
+    if (options.selected != null) raw.selected = options.selected.ptr
+    if (options.focusedEntry != null) raw.focused_entry = options.focusedEntry.ptr
+    if (options.direction != null) {
+        raw.has_direction = true
+        raw.direction = options.direction.value
+    }
+    if (options.underlineEnabled != null) raw.underline_enabled = options.underlineEnabled
+    if (options.animatedColors != null) options.animatedColors.value.place(raw.animated_colors.ptr)
+    if (transformRef != null) {
+        raw.entries_transform = entryTransformBridge
+        raw.entries_transform_userdata = transformRef.asCPointer()
+        raw.entries_transform_destructor = stableRefDestructor
+    }
+    if (prefixRef != null) {
+        raw.elements_prefix = separatorFuncBridge
+        raw.elements_prefix_userdata = prefixRef.asCPointer()
+        raw.elements_prefix_destructor = stableRefDestructor
+    }
+    if (infixRef != null) {
+        raw.elements_infix = separatorFuncBridge
+        raw.elements_infix_userdata = infixRef.asCPointer()
+        raw.elements_infix_destructor = stableRefDestructor
+    }
+    if (postfixRef != null) {
+        raw.elements_postfix = separatorFuncBridge
+        raw.elements_postfix_userdata = postfixRef.asCPointer()
+        raw.elements_postfix_destructor = stableRefDestructor
+    }
+    if (changeRef != null) {
+        raw.on_change = callbackBridge
+        raw.on_change_userdata = changeRef.asCPointer()
+        raw.on_change_destructor = stableRefDestructor
+    }
+    if (enterRef != null) {
+        raw.on_enter = callbackBridge
+        raw.on_enter_userdata = enterRef.asCPointer()
+        raw.on_enter_destructor = stableRefDestructor
+    }
+    Component(ftxui_component_menu_with_options(raw.readValue())!!)
+}
+
+fun menu(entries: List<String>, selected: IntState, options: MenuOptions): Component =
+    menu(options.withOverrides(entries = entries, selected = selected))
 
 fun menuHorizontal(entries: List<String>, selected: IntState): Component = memScoped {
     val ptrs = allocArray<CPointerVar<ByteVar>>(entries.size)
@@ -1291,50 +1773,80 @@ fun dropdown(entries: List<String>, selected: IntState): Component = memScoped {
     Component(ftxui_component_dropdown(ptrs, entries.size, selected.ptr)!!)
 }
 
+class DropdownOptions(
+    val entries: List<String> = emptyList(),
+    val selected: IntState? = null,
+    val open: BoolState? = null,
+    val checkboxTransform: ((EntryState) -> Element)? = null,
+    val radioboxTransform: ((EntryState) -> Element)? = null,
+    val transform: ((open: Boolean, checkbox: Element, radiobox: Element) -> Element)? = null,
+    val onChange: (() -> Unit)? = null,
+) {
+    internal fun withOverrides(
+        entries: List<String> = this.entries,
+        selected: IntState? = this.selected,
+    ): DropdownOptions = DropdownOptions(
+        entries = entries,
+        selected = selected,
+        open = open,
+        checkboxTransform = checkboxTransform,
+        radioboxTransform = radioboxTransform,
+        transform = transform,
+        onChange = onChange,
+    )
+}
+
+fun dropdown(options: DropdownOptions): Component = memScoped {
+    val cbTransformRef = options.checkboxTransform?.let { StableRef.create(it) }
+    val rbTransformRef = options.radioboxTransform?.let { StableRef.create(it) }
+    val transformRef = options.transform?.let { StableRef.create(it) }
+    val changeRef = options.onChange?.let { StableRef.create(it) }
+    val raw = alloc<ftxui_dropdown_options_t>()
+    if (options.entries.isNotEmpty()) {
+        val ptrs = allocArray<CPointerVar<ByteVar>>(options.entries.size)
+        options.entries.forEachIndexed { i, s -> ptrs[i] = s.cstr.getPointer(this@memScoped) }
+        raw.entries = ptrs
+        raw.count = options.entries.size
+    }
+    if (options.selected != null) raw.selected = options.selected.ptr
+    if (options.open != null) raw.open = options.open.ptr
+    if (cbTransformRef != null) {
+        raw.checkbox_transform = entryTransformBridge
+        raw.checkbox_transform_userdata = cbTransformRef.asCPointer()
+        raw.checkbox_transform_destructor = stableRefDestructor
+    }
+    if (rbTransformRef != null) {
+        raw.radiobox_transform = entryTransformBridge
+        raw.radiobox_transform_userdata = rbTransformRef.asCPointer()
+        raw.radiobox_transform_destructor = stableRefDestructor
+    }
+    if (transformRef != null) {
+        raw.transform = dropdownTransformBridge
+        raw.transform_userdata = transformRef.asCPointer()
+        raw.transform_destructor = stableRefDestructor
+    }
+    if (changeRef != null) {
+        raw.on_change = callbackBridge
+        raw.on_change_userdata = changeRef.asCPointer()
+        raw.on_change_destructor = stableRefDestructor
+    }
+    Component(ftxui_component_dropdown_with_options(raw.readValue())!!)
+}
+
+fun dropdown(entries: List<String>, selected: IntState, options: DropdownOptions): Component =
+    dropdown(options.withOverrides(entries = entries, selected = selected))
+
 fun dropdownCustom(
     entries: List<String>,
     selected: IntState? = null,
     transform: ((open: Boolean, checkbox: Element, radiobox: Element) -> Element)? = null,
     entryTransform: ((EntryState) -> Element)? = null,
-): Component {
-    val transformRef = transform?.let { StableRef.create(it) }
-    @Suppress("UNCHECKED_CAST")
-    val transformCb: ftxui_dropdown_transform_callback_t? = if (transform != null) {
-        staticCFunction { open: Boolean, cbHandle: ftxui_element_handle_t?, rbHandle: ftxui_element_handle_t?, refPtr: COpaquePointer? ->
-            val block = refPtr!!.asStableRef<(Boolean, Element, Element) -> Element>().get()
-            block(open, Element(cbHandle!!), Element(rbHandle!!)).handle
-        } as ftxui_dropdown_transform_callback_t
-    } else null
-
-    val entryTransformRef = entryTransform?.let { StableRef.create(it) }
-    @Suppress("UNCHECKED_CAST")
-    val entryTransformCb: ftxui_button_transform_t? = if (entryTransform != null) {
-        staticCFunction { state: CValue<ftxui_entry_state_t>, refPtr: COpaquePointer? ->
-            state.useContents {
-                val block = refPtr!!.asStableRef<(EntryState) -> Element>().get()
-                block(EntryState(
-                    label = this.label?.toKString() ?: "",
-                    state = this.state,
-                    active = this.active,
-                    focused = this.focused,
-                    index = this.index
-                )).handle
-            }
-        } as ftxui_button_transform_t
-    } else null
-
-    val handle = memScoped {
-        val ptrs = allocArray<CPointerVar<ByteVar>>(entries.size)
-        entries.forEachIndexed { i, s -> ptrs[i] = s.cstr.getPointer(this) }
-        ftxui_component_dropdown_custom(
-            ptrs, entries.size, selected?.ptr,
-            transformCb, transformRef?.asCPointer(), stableRefDestructor,
-            entryTransformCb, entryTransformRef?.asCPointer(), stableRefDestructor,
-        )!!
-    }
-
-    return Component(handle)
-}
+): Component = dropdown(DropdownOptions(
+    entries = entries,
+    selected = selected,
+    radioboxTransform = entryTransform,
+    transform = transform,
+))
 
 fun tab(selected: IntState): ContainerComponent =
     ContainerComponent(ftxui_component_container_tab(selected.ptr)!!)
@@ -1381,6 +1893,16 @@ fun input(content: KMutableProperty0<String>, placeholder: String = ""): Compone
         input(state, placeholder)
     }
 
+fun input(content: KMutableProperty0<String>, options: InputOptions): Component =
+    stringStateSynced(content.get(), content) { state ->
+        input(state, options)
+    }
+
+fun input(content: KMutableProperty0<String>, placeholder: String, options: InputOptions): Component =
+    stringStateSynced(content.get(), content) { state ->
+        input(state, placeholder, options)
+    }
+
 fun inputPassword(content: KMutableProperty0<String>, placeholder: String = ""): Component =
     stringStateSynced(content.get(), content) { state ->
         inputPassword(state, placeholder)
@@ -1396,6 +1918,12 @@ fun checkbox(label: String, checked: KMutableProperty0<Boolean>, onChange: () ->
         val ref = StableRef.create(onChange)
         Component(ftxui_component_checkbox_with_change(label, ptr, callbackBridge, ref.asCPointer(), stableRefDestructor)!!)
     }
+
+fun checkbox(label: String, checked: KMutableProperty0<Boolean>, options: CheckboxOptions): Component {
+    val state = BoolState(checked.get())
+    val inner = checkbox(label, state, options)
+    return syncWrapper(inner, checked, { state.value }, { state.value = it })
+}
 
 fun toggle(entries: List<String>, selected: KMutableProperty0<Int>): Component =
     intStateSynced(selected.get(), selected) { ptr ->
@@ -1458,6 +1986,12 @@ fun radiobox(entries: List<String>, selected: KMutableProperty0<Int>, onChange: 
         }
     }
 
+fun radiobox(entries: List<String>, selected: KMutableProperty0<Int>, options: RadioboxOptions): Component {
+    val state = IntState(selected.get())
+    val inner = radiobox(entries, state, options)
+    return syncWrapper(inner, selected, { state.value }, { state.value = it })
+}
+
 fun menu(entries: List<String>, selected: KMutableProperty0<Int>): Component =
     intStateSynced(selected.get(), selected) { ptr ->
         memScoped {
@@ -1487,6 +2021,12 @@ fun menu(
         }
     }
 
+fun menu(entries: List<String>, selected: KMutableProperty0<Int>, options: MenuOptions): Component {
+    val state = IntState(selected.get())
+    val inner = menu(entries, state, options)
+    return syncWrapper(inner, selected, { state.value }, { state.value = it })
+}
+
 fun menuHorizontal(entries: List<String>, selected: KMutableProperty0<Int>): Component =
     intStateSynced(selected.get(), selected) { ptr ->
         memScoped {
@@ -1504,6 +2044,12 @@ fun dropdown(entries: List<String>, selected: KMutableProperty0<Int>): Component
             Component(ftxui_component_dropdown(ptrs, entries.size, ptr)!!)
         }
     }
+
+fun dropdown(entries: List<String>, selected: KMutableProperty0<Int>, options: DropdownOptions): Component {
+    val state = IntState(selected.get())
+    val inner = dropdown(entries, state, options)
+    return syncWrapper(inner, selected, { state.value }, { state.value = it })
+}
 
 fun collapsible(label: String, child: Component, show: KMutableProperty0<Boolean>): Component =
     boolStateSynced(show.get(), show) { ptr ->

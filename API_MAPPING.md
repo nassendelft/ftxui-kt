@@ -531,19 +531,19 @@ These are internal rendering primitives. Omitting them from the Kotlin API is in
 |---|---|---|---|
 | `Button(ButtonOption)` | — | ❌ | Options-only overload not exposed |
 | `Button(label, onClick, options)` | `button(label, onClick, options)` | ✅ | |
-| `Checkbox(CheckboxOption)` | — | ❌ | Options-only overload not exposed |
-| `Checkbox(label, bool*, options)` | `checkbox(label, checked)` | ✅ | |
-| `Input(InputOption)` | `input(options: InputOptions)` | ✅ | `InputOptions` class with content, placeholder, multiline, insert, cursorPosition, onChange, onEnter |
-| `Input(content, options)` | `input(options: InputOptions)` | ✅ | Pass content via `InputOptions.content` |
-| `Input(content, placeholder, options)` | `input(content, placeholder)` | ✅ | Simple form; full form via `InputOptions` |
-| `Menu(MenuOption)` | — | ❌ | Options-only overload not exposed |
-| `Menu(entries, selected, options)` | `menu(entries, selected)` | ⚠️ | `MenuOption` not fully exposed; no callbacks |
-| `MenuEntry(MenuEntryOption)` | — | ❌ | Options-only overload not exposed |
-| `MenuEntry(label, options)` | `menuEntry(label)` | ⚠️ | `transform` not exposed as Kotlin lambda |
-| `Radiobox(RadioboxOption)` | — | ❌ | Options-only overload not exposed |
-| `Radiobox(entries, selected, options)` | `radiobox(entries, selected)` | ⚠️ | `RadioboxOption` not exposed; no `on_change` |
+| `Checkbox(CheckboxOption)` | `checkbox(options: CheckboxOptions)` | ✅ | `CheckboxOptions` with `label`, `checked`, `transform`, `onChange` |
+| `Checkbox(label, bool*, options)` | `checkbox(label, checked, options)` | ✅ | Simple, callback, and `CheckboxOptions` forms |
+| `Input(InputOption)` | `input(options: InputOptions)` | ✅ | `InputOptions` with `content`, `placeholder`, `multiline`, `insert`, `cursorPosition`, `password`, `transform`, `onChange`, `onEnter` |
+| `Input(content, options)` | `input(content, options: InputOptions)` | ✅ | Direct overload + `InputOptions.content` |
+| `Input(content, placeholder, options)` | `input(content, placeholder, options)` | ✅ | Simple form and full `InputOptions` form |
+| `Menu(MenuOption)` | `menu(options: MenuOptions)` | ✅ | `MenuOptions` with presets, `entriesTransform`, `animatedColors`, `direction`, `underlineEnabled`, prefix/infix/postfix, `onChange`, `onEnter` |
+| `Menu(entries, selected, options)` | `menu(entries, selected, options)` | ✅ | Simple, callback, and `MenuOptions` forms |
+| `MenuEntry(MenuEntryOption)` | `menuEntry(options: MenuEntryOptions)` | ✅ | `MenuEntryOptions` with `label`, `animatedColors`, `transform` |
+| `MenuEntry(label, options)` | `menuEntry(label, options: MenuEntryOptions)` | ✅ | |
+| `Radiobox(RadioboxOption)` | `radiobox(options: RadioboxOptions)` | ✅ | `RadioboxOptions` with `entries`, `selected`, `focusedEntry`, `transform`, `onChange` |
+| `Radiobox(entries, selected, options)` | `radiobox(entries, selected, options)` | ✅ | Simple, callback, and `RadioboxOptions` forms |
 | `Dropdown(entries, selected)` | `dropdown(entries, selected)` | ✅ | |
-| `Dropdown(DropdownOption)` | `dropdownCustom(entries, selected, transform, entryTransform)` | ⚠️ | Partial; full `DropdownOption` struct not mirrored |
+| `Dropdown(DropdownOption)` | `dropdown(options: DropdownOptions)` / `dropdownCustom(...)` | ✅ | `DropdownOptions` with `open`, `checkboxTransform`, `radioboxTransform`, `transform`, `onChange` |
 | `Toggle(entries, selected)` | `toggle(entries, selected)` | ✅ | |
 | `Slider(SliderOption<T>)` | — | ❌ | Template options form not exposed |
 | `Slider(label, int&, min, max, increment)` | `slider(label, value: IntState, min, max, increment)` | ✅ | |
@@ -600,24 +600,32 @@ These are internal rendering primitives. Omitting them from the Kotlin API is in
 | `UnderlineOption` | — | ❌ | Not exposed |
 | `AnimatedColorOption` | — | ❌ | Not exposed |
 | `AnimatedColorsOption` | — | ❌ | Only via `animatedMenuEntryColors()` helper function |
-| `MenuEntryOption.transform` | — | ❌ | No Kotlin lambda form |
-| `MenuEntryOption.animated_colors` | `menuEntry(label, animatedColors)` | ⚠️ | Via raw C value via `animatedMenuEntryColors()` only |
-| `MenuOption::Vertical()` | — | ❌ | Full `MenuOption` not exposed |
-| `MenuOption::Horizontal()` | — | ❌ | |
-| `MenuOption::VerticalAnimated()` | — | ❌ | |
-| `MenuOption::HorizontalAnimated()` | — | ❌ | |
-| `MenuOption::Toggle()` | — | ❌ | |
-| `MenuOption.on_change` | `menu(entries, selected, onChange)` | ✅ | Via `menu_with_callbacks` overload |
-| `MenuOption.on_enter` | `menu(entries, selected, onEnter=)` | ✅ | Via `menu_with_callbacks` overload |
-| `CheckboxOption::Simple()` | — | ❌ | No C API for styled checkbox options |
-| `CheckboxOption.on_change` | `checkbox(label, checked, onChange)` | ✅ | Via `checkbox_with_change` overload |
-| `InputOption::Default()` | `InputOptions()` | ✅ | Default `InputOptions` |
-| `InputOption::Spacious()` | — | ❌ | No C API for spacious variant |
+| `MenuEntryOption.transform` | `MenuEntryOptions.transform` | ✅ | `(EntryState) -> Element` |
+| `MenuEntryOption.animated_colors` | `menuEntry(label, animatedColors)` / `MenuEntryOptions.animatedColors` | ✅ | Via `animatedMenuEntryColors()` |
+| `MenuOption::Vertical()` | `MenuOptions.vertical()` | ✅ | |
+| `MenuOption::Horizontal()` | `MenuOptions.horizontal()` | ✅ | |
+| `MenuOption::VerticalAnimated()` | `MenuOptions.verticalAnimated()` | ✅ | |
+| `MenuOption::HorizontalAnimated()` | `MenuOptions.horizontalAnimated()` | ✅ | |
+| `MenuOption::Toggle()` | `MenuOptions.toggle()` | ✅ | |
+| `MenuOption.entries_option.transform` | `MenuOptions.entriesTransform` | ✅ | `(EntryState) -> Element` |
+| `MenuOption.elements_prefix/infix/postfix` | `MenuOptions.elementsPrefix/Infix/Postfix` | ✅ | `() -> Element` |
+| `MenuOption.on_change` | `menu(entries, selected, onChange)` / `MenuOptions.onChange` | ✅ | |
+| `MenuOption.on_enter` | `menu(entries, selected, onEnter=)` / `MenuOptions.onEnter` | ✅ | |
+| `CheckboxOption::Simple()` | `CheckboxOptions.simple()` | ✅ | |
+| `CheckboxOption.transform` | `CheckboxOptions.transform` | ✅ | `(EntryState) -> Element` |
+| `CheckboxOption.on_change` | `checkbox(label, checked, onChange)` / `CheckboxOptions.onChange` | ✅ | |
+| `InputState` | `InputState` | ✅ | `element`, `hovered`, `focused`, `isPlaceholder` |
+| `InputOption::Default()` | `InputOptions.default()` / `InputOptions()` | ✅ | |
+| `InputOption::Spacious()` | `InputOptions.spacious()` | ✅ | |
+| `InputOption.transform` | `InputOptions.transform` | ✅ | `(InputState) -> Element` |
+| `InputOption.password` | `InputOptions.password` | ✅ | |
 | `InputOption.multiline` | `InputOptions.multiline` | ✅ | |
 | `InputOption.insert` | `InputOptions.insert` | ✅ | |
 | `InputOption.on_change` | `InputOptions.onChange` | ✅ | |
 | `InputOption.on_enter` | `InputOptions.onEnter` | ✅ | |
-| `RadioboxOption.on_change` | `radiobox(entries, selected, onChange)` | ✅ | Via `radiobox_with_change` overload |
+| `RadioboxOption::Simple()` | `RadioboxOptions.simple()` | ✅ | |
+| `RadioboxOption.transform` | `RadioboxOptions.transform` | ✅ | `(EntryState) -> Element` |
+| `RadioboxOption.on_change` | `radiobox(entries, selected, onChange)` / `RadioboxOptions.onChange` | ✅ | |
 | `SliderOption<T>` | — | ❌ | No C API for templated slider options |
 | `SliderOption.on_change` | `slider(value, min, max, increment, onChange)` | ✅ | Via `slider_int_with_change` / `slider_float_with_change` |
 | `WindowOptions.inner` | `WindowOptions.inner` | ✅ | |
@@ -626,10 +634,10 @@ These are internal rendering primitives. Omitting them from the Kotlin API is in
 | `WindowOptions.resize_left/right/top/down` | — | ❌ | Resize handle control not exposed |
 | `WindowOptions.render` | — | ❌ | Custom render function not exposed |
 | `WindowRenderState` | — | ❌ | Not exposed |
-| `DropdownOption.open` | — | ❌ | Not exposed |
-| `DropdownOption.checkbox` | — | ❌ | Not exposed |
-| `DropdownOption.radiobox` | — | ❌ | Not exposed |
-| `DropdownOption.transform` | `dropdownCustom(..., transform)` | ⚠️ | Partial; only via `dropdownCustom` |
+| `DropdownOption.open` | `DropdownOptions.open` | ✅ | |
+| `DropdownOption.checkbox` | `DropdownOptions.checkboxTransform` | ⚠️ | Entry transform exposed |
+| `DropdownOption.radiobox` | `DropdownOptions.radioboxTransform` | ⚠️ | Entry transform + `onChange` exposed |
+| `DropdownOption.transform` | `DropdownOptions.transform` / `dropdownCustom(..., transform)` | ✅ | |
 | `ResizableSplitOption.separator_func` | `resizableSplit(..., separator)` | ⚠️ | Exposed as lambda parameter; full options struct not mirrored |
 
 ---

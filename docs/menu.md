@@ -38,9 +38,24 @@ Like `menuHorizontalAnimated` but renders entries as toggles:
 val toggleMenu = menuToggle(tabs, selected)
 ```
 
+## Custom menu options & entry transform (`MenuOptions`)
+
+Use `MenuOptions` (or presets `MenuOptions.vertical()`, `MenuOptions.verticalAnimated()`, `MenuOptions.horizontal()`, `MenuOptions.horizontalAnimated()`, `MenuOptions.toggle()`) to customize `entriesTransform`, `animatedColors`, `direction`, `underlineEnabled`, `elementsPrefix` / `elementsInfix` / `elementsPostfix`, `focusedEntry`, `onChange`, and `onEnter`:
+
+```kotlin
+val customMenu = menu(entries, selected, MenuOptions.vertical(
+    entriesTransform = { s ->
+        val prefix = if (s.active) "▶ " else "  "
+        val el = text(prefix + s.label)
+        if (s.focused) el.bold().color(Color.Cyan) else el
+    },
+    onEnter = { /* activated */ }
+))
+```
+
 ## Custom menu entry
 
-Individual entries with optional animated colors:
+Individual entries with optional animated colors or custom `transform` (`MenuEntryOptions`):
 
 ```kotlin
 val entry = menuEntry("Dashboard")
@@ -54,6 +69,13 @@ val coloredEntry = menuEntry(
         fgInactive = Color.GrayLight
     )
 )
+
+val customEntry = menuEntry("Profile", MenuEntryOptions(
+    transform = { s ->
+        val el = text("• ${s.label}")
+        if (s.focused) el.inverted() else el
+    }
+))
 ```
 
 `animatedMenuEntryColors` parameters:

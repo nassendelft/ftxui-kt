@@ -28,7 +28,7 @@ val nativeTargetName = (findProperty("native.target") as String?)
         else -> error("Unsupported host OS: $hostOs ($hostArch)")
     }
 
-val ftxuiCVersion = "v1.2.0"
+val ftxuiCVersion = "v1.3.0"
 
 val ftxuiCPlatform = when {
     hostOs.startsWith("Linux") -> "linux-x86_64"

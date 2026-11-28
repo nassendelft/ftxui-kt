@@ -2,17 +2,37 @@
 
 ## Checkbox
 
-Single boolean toggle. Displays `[x]` / `[ ]` beside a label.
+Single boolean toggle. Displays `[x]` / `[ ]` (or `▣` / `☐`) beside a label.
 
 ```kotlin
 // Explicit state:
 val checked = BoolState(false)
 val check = checkbox("Enable feature", checked)
 
+// With onChange callback:
+val checkWithCb = checkbox("Enable feature", checked) { println("Changed: ${checked.value}") }
+
 // Property reference (no manual state lifecycle):
 var isEnabled = false
 val check = checkbox("Enable feature", ::isEnabled)
 ```
+
+### Custom checkbox transform (`CheckboxOptions`)
+
+Customize how the checkbox renders using `CheckboxOptions` (`EntryState` provides `label`, `state`, `active`, `focused`, `index`):
+
+```kotlin
+val styledCheck = checkbox("Accept terms", checked, CheckboxOptions(
+    transform = { s ->
+        val icon = if (s.state) "✓ " else "✗ "
+        val el = text(icon + s.label).color(if (s.state) Color.Green else Color.GrayLight)
+        if (s.focused) el.inverted() else el
+    },
+    onChange = { /* handle toggle */ }
+))
+```
+
+`CheckboxOptions.simple(...)` returns the standard FTXUI checkbox preset.
 
 Reading the value:
 
@@ -33,6 +53,20 @@ val radio = radiobox(entries, selected)
 // Property reference:
 var selectedIndex = 0
 val radio = radiobox(entries, ::selectedIndex)
+```
+
+### Custom radiobox transform (`RadioboxOptions`)
+
+Customize entry rendering, `focusedEntry`, or `onChange` via `RadioboxOptions` (or `RadioboxOptions.simple(...)`):
+
+```kotlin
+val styledRadio = radiobox(entries, selected, RadioboxOptions(
+    transform = { s ->
+        val prefix = if (s.state) "● " else "○ "
+        val el = text(prefix + s.label)
+        if (s.focused) el.bold().color(Color.Cyan) else el
+    }
+))
 ```
 
 ## Toggle

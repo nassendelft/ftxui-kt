@@ -26,9 +26,23 @@ renderer(dropComp) {
 }
 ```
 
-## Custom dropdown
+## Custom dropdown (`DropdownOptions` & `dropdownCustom`)
 
-Full control over the rendered layout and each entry's appearance.
+Full control over the closed/open header (`checkboxTransform`), each list entry (`radioboxTransform`), the outer layout (`transform`), `open` state, and `onChange`:
+
+```kotlin
+class DropdownOptions(
+    val entries: List<String> = emptyList(),
+    val selected: IntState? = null,
+    val open: BoolState? = null,
+    val checkboxTransform: ((EntryState) -> Element)? = null,
+    val radioboxTransform: ((EntryState) -> Element)? = null,
+    val transform: ((open: Boolean, checkbox: Element, radiobox: Element) -> Element)? = null,
+    val onChange: (() -> Unit)? = null,
+)
+```
+
+Shorthand `dropdownCustom`:
 
 ```kotlin
 fun dropdownCustom(
@@ -39,8 +53,9 @@ fun dropdownCustom(
 ): Component
 ```
 
+- `checkboxTransform` — controls how the dropdown header toggle is rendered (`EntryState`).
+- `radioboxTransform` / `entryTransform` — controls how each individual entry is rendered (`EntryState`).
 - `transform` — controls how the checkbox (toggle) and radiobox (list) are combined. Called each frame with the open state and pre-rendered sub-elements.
-- `entryTransform` — controls how each individual entry is rendered. Receives `EntryState` (label, state, active, focused, index).
 
 ```kotlin
 val customDrop = dropdownCustom(

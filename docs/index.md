@@ -21,9 +21,9 @@ Kotlin/Native bindings for [FTXUI](https://github.com/ArthurSonzogni/FTXUI). See
 | Doc | Description |
 |---|---|
 | [button](button.md) | `button()` with preset styles and custom transform |
-| [input](input.md) | `input()`, `inputPassword()` — single-line text entry |
-| [selection](selection.md) | `checkbox()`, `radiobox()`, `toggle()` |
-| [menu](menu.md) | `menu()`, `menuHorizontal()`, `menuHorizontalAnimated()`, `menuToggle()`, `menuEntry()` |
+| [input](input.md) | `input()`, `inputPassword()`, `InputOptions` — text entry with presets and custom transform |
+| [selection](selection.md) | `checkbox()`, `radiobox()`, `toggle()`, `CheckboxOptions`, `RadioboxOptions` |
+| [menu](menu.md) | `menu()`, `menuHorizontal()`, `menuHorizontalAnimated()`, `menuToggle()`, `menuEntry()`, `MenuOptions`, `MenuEntryOptions` |
 | [slider](slider.md) | `slider()` — horizontal and directional sliders for Int and Float values |
 | [dropdown](dropdown.md) | `dropdown()`, `dropdownCustom()` — collapsible selection lists |
 | [canvas](canvas.md) | `Canvas` — 2D drawing surface for graphics and animations |
